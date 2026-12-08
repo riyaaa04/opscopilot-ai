@@ -31,7 +31,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-[#0B1222] text-slate-200">
       {/* Brand header */}
-      <div className="flex h-16 items-center gap-3 border-b border-slate-800/80 px-5">
+      <Link
+        href="/"
+        onClick={onNavigate}
+        className="flex h-16 items-center gap-3 border-b border-slate-800/80 px-5 transition-colors hover:bg-slate-800/40"
+      >
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 shadow-md shadow-blue-950/50">
           <Cpu className="h-5 w-5 text-white" aria-hidden="true" />
         </div>
@@ -43,7 +47,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
             Business Operations Suite
           </p>
         </div>
-      </div>
+      </Link>
 
       {/* Primary navigation */}
       <div className="flex-1 overflow-y-auto px-3 py-5">
@@ -54,9 +58,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           {SIDEBAR_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href);
+              pathname === item.href || pathname.startsWith(`${item.href}/`);
 
             return (
               <Link
@@ -147,9 +149,14 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 export function DashboardShell({ children }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
+
+  if (pathname === "/") {
+    return <>{children}</>;
+  }
+
   const currentNav =
-    SIDEBAR_NAV_ITEMS.find((item) =>
-      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
+    SIDEBAR_NAV_ITEMS.find(
+      (item) => pathname === item.href || pathname.startsWith(`${item.href}/`)
     ) ?? SIDEBAR_NAV_ITEMS[0];
 
   return (

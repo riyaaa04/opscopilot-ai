@@ -17,7 +17,7 @@ export interface NavItem {
 export const SIDEBAR_NAV_ITEMS: NavItem[] = [
   {
     label: "Overview",
-    href: "/",
+    href: "/overview",
     icon: LayoutDashboard,
     description: "Cross-department automation metrics & health",
   },
