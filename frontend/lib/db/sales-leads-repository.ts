@@ -10,9 +10,11 @@ import type {
   EmailSendStatus,
   FollowUpStatus,
   LeadCurrency,
+  LeadReplyAnalysis,
   LeadScoreBreakdownItem,
   LeadTemperature,
   N8nLeadQualificationResponse,
+  ReplyDraftStatus,
   SalesLead,
 } from "@/types/operations";
 
@@ -77,6 +79,7 @@ interface SalesLeadDocument {
   lastReplyMessageId?: string;
   lastReplySnippet?: string;
   lastReplyFrom?: string;
+  replyAnalysis?: LeadReplyAnalysis;
   source: string;
   createdAt: string;
   updatedAt: string;
@@ -119,6 +122,55 @@ function combineSections(sections: Array<{ label: string; value: string }>): str
     .filter((s) => s.value.length > 0)
     .map((s) => `${s.label}: ${s.value}`)
     .join("\n\n");
+}
+
+function mapReplyAnalysis(raw: unknown): LeadReplyAnalysis | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return undefined;
+  }
+  const obj = raw as Record<string, unknown>;
+  const intent = readString(obj.intent);
+  const sentiment = readString(obj.sentiment);
+  const buyingIntent = readString(obj.buyingIntent);
+  const intentExplanation = readString(obj.intentExplanation);
+  const recommendedAction = readString(obj.recommendedAction);
+  const responseSubject = readString(obj.responseSubject);
+  const responseBody = readString(obj.responseBody);
+
+  if (
+    !intent ||
+    !sentiment ||
+    !buyingIntent ||
+    !intentExplanation ||
+    !recommendedAction ||
+    !responseSubject ||
+    !responseBody
+  ) {
+    return undefined;
+  }
+
+  const draftStatusRaw = readString(obj.draftStatus);
+  const draftStatus: ReplyDraftStatus =
+    draftStatusRaw === "Approved & Sent" || draftStatusRaw === "Failed"
+      ? draftStatusRaw
+      : "Pending Approval";
+
+  return {
+    intent,
+    sentiment,
+    buyingIntent,
+    intentExplanation,
+    recommendedAction,
+    responseSubject,
+    responseBody,
+    draftStatus,
+    analyzedAt: readString(obj.analyzedAt) || new Date().toISOString(),
+    sourceMessageId: readString(obj.sourceMessageId) || undefined,
+    responseSentAt: readString(obj.responseSentAt) || undefined,
+    responseGmailMessageId: readString(obj.responseGmailMessageId) || undefined,
+    responseGmailThreadId: readString(obj.responseGmailThreadId) || undefined,
+    responseError: readString(obj.responseError) || undefined,
+  };
 }
 
 function mapDocumentToSalesLead(doc: WithId<Record<string, unknown>>): SalesLead {
@@ -226,6 +278,7 @@ function mapDocumentToSalesLead(doc: WithId<Record<string, unknown>>): SalesLead
     lastReplyMessageId: readString(doc.lastReplyMessageId) || undefined,
     lastReplySnippet: readString(doc.lastReplySnippet) || undefined,
     lastReplyFrom: readString(doc.lastReplyFrom) || undefined,
+    replyAnalysis: mapReplyAnalysis(doc.replyAnalysis),
     source: readString(doc.source) || "n8n AI Workflow",
     dataSource: "live",
     lastUpdated,
@@ -543,6 +596,228 @@ export async function recordStoredFollowUpEmailFailed(params: {
         emailStatus: "Failed",
         lastEmailError: errorMessage.trim().slice(0, 300),
         ...(subject ? { lastEmailSubject: subject.trim() } : {}),
+        updatedAt: now,
+      },
+    }
+  );
+}
+
+export async function recordStoredLeadReplyAnalysisByThreadId(params: {
+  threadId: string;
+  messageId?: string;
+  from?: string;
+  snippet?: string;
+  receivedAt?: string;
+  analysis: {
+    intent: string;
+    sentiment: string;
+    buyingIntent: string;
+    intentExplanation: string;
+    recommendedAction: string;
+    responseSubject: string;
+    responseBody: string;
+  };
+}): Promise<RecordLeadReplyResult> {
+  const threadId = params.threadId.trim();
+  const messageId = params.messageId?.trim() || "";
+  const from = params.from?.trim() || "";
+  const snippet = params.snippet?.trim() || "";
+  const receivedAt = params.receivedAt?.trim() || new Date().toISOString();
+
+  const db = await getMongoDatabase();
+  await ensureSalesLeadsIndexes(db);
+  const collection = db.collection<Record<string, unknown>>(COLLECTION_NAME);
+
+  const existing = await collection.findOne({ gmailThreadId: threadId });
+  if (!existing) {
+    return { status: "not_found" };
+  }
+
+  const existingReplyAnalysis = mapReplyAnalysis(existing.replyAnalysis);
+  const storedInitialMessageId = readString(existing.gmailMessageId);
+  const storedResponseMessageId = existingReplyAnalysis?.responseGmailMessageId;
+
+  if (
+    messageId &&
+    ((storedInitialMessageId && messageId === storedInitialMessageId) ||
+      (storedResponseMessageId && messageId === storedResponseMessageId))
+  ) {
+    return {
+      status: "ignored_outbound_echo",
+      leadId: existing._id.toHexString(),
+    };
+  }
+
+  const storedSourceMessageId = existingReplyAnalysis?.sourceMessageId;
+  const storedLastReplyMessageId = readString(existing.lastReplyMessageId);
+
+  if (
+    (messageId &&
+      ((storedSourceMessageId && messageId === storedSourceMessageId) ||
+        (storedLastReplyMessageId &&
+          messageId === storedLastReplyMessageId &&
+          existingReplyAnalysis))) ||
+    (existingReplyAnalysis?.draftStatus === "Approved & Sent" &&
+      (!messageId || messageId === storedLastReplyMessageId))
+  ) {
+    return {
+      status: "duplicate",
+      lead: mapDocumentToSalesLead(existing),
+    };
+  }
+
+  const now = new Date().toISOString();
+  const replyAnalysis: LeadReplyAnalysis = {
+    intent: params.analysis.intent.trim(),
+    sentiment: params.analysis.sentiment.trim(),
+    buyingIntent: params.analysis.buyingIntent.trim(),
+    intentExplanation: params.analysis.intentExplanation.trim(),
+    recommendedAction: params.analysis.recommendedAction.trim(),
+    responseSubject: params.analysis.responseSubject.trim(),
+    responseBody: params.analysis.responseBody.trim(),
+    draftStatus: "Pending Approval",
+    analyzedAt: now,
+    ...(messageId ? { sourceMessageId: messageId } : {}),
+  };
+
+  const setFields: Record<string, unknown> = {
+    replyAnalysis,
+    followUpStatus: "Replied" satisfies FollowUpStatus,
+    requiresFollowUp: true,
+    repliedAt: readString(existing.repliedAt) && !messageId ? readString(existing.repliedAt) : receivedAt,
+    updatedAt: now,
+  };
+
+  if (messageId) {
+    setFields.lastReplyMessageId = messageId;
+  }
+  if (snippet) {
+    setFields.lastReplySnippet = snippet.slice(0, 1000);
+  }
+  if (from) {
+    setFields.lastReplyFrom = from;
+  }
+
+  const filter: Record<string, unknown> = { _id: existing._id };
+  if (messageId) {
+    filter["replyAnalysis.sourceMessageId"] = { $ne: messageId };
+  } else {
+    filter["replyAnalysis.draftStatus"] = { $ne: "Approved & Sent" };
+  }
+
+  const updated = await collection.findOneAndUpdate(
+    filter,
+    { $set: setFields },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    const latest = await collection.findOne({ _id: existing._id });
+    if (latest) {
+      return {
+        status: "duplicate",
+        lead: mapDocumentToSalesLead(latest),
+      };
+    }
+    return { status: "not_found" };
+  }
+
+  return {
+    status: "updated",
+    lead: mapDocumentToSalesLead(updated),
+  };
+}
+
+export async function recordStoredReplyResponseSent(params: {
+  id: string;
+  responseGmailMessageId: string;
+  responseGmailThreadId: string;
+  responseSentAt: string;
+  subject: string;
+  message: string;
+}): Promise<SalesLead | null> {
+  const {
+    id,
+    responseGmailMessageId,
+    responseGmailThreadId,
+    responseSentAt,
+    subject,
+    message,
+  } = params;
+
+  if (!ObjectId.isValid(id)) {
+    throw new Error("Invalid lead identifier.");
+  }
+
+  const db = await getMongoDatabase();
+  const now = new Date().toISOString();
+  const collection = db.collection<Record<string, unknown>>(COLLECTION_NAME);
+  const existing = await collection.findOne({ _id: new ObjectId(id) });
+
+  if (!existing) {
+    return null;
+  }
+
+  const existingScore = Number(existing.leadScore ?? existing.qualificationScore ?? 0);
+  const existingTemp = normalizeTemperature(
+    existing.priority ?? existing.leadCategory ?? existing.temperature,
+    Number.isFinite(existingScore) ? existingScore : 0
+  );
+
+  const nextFollowUpStatus: FollowUpStatus = "Awaiting Reply";
+  const requiresFollowUp = isFollowUpRequired({
+    followUpStatus: nextFollowUpStatus,
+    temperature: existingTemp,
+  });
+
+  const updated = await collection.findOneAndUpdate(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        "replyAnalysis.draftStatus": "Approved & Sent" satisfies ReplyDraftStatus,
+        "replyAnalysis.responseSubject": subject.trim(),
+        "replyAnalysis.responseBody": message.trim(),
+        "replyAnalysis.responseSentAt": responseSentAt,
+        "replyAnalysis.responseGmailMessageId": responseGmailMessageId.trim(),
+        "replyAnalysis.responseGmailThreadId": responseGmailThreadId.trim(),
+        followUpStatus: nextFollowUpStatus,
+        requiresFollowUp,
+        updatedAt: now,
+      },
+      $unset: {
+        "replyAnalysis.responseError": "",
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  return updated ? mapDocumentToSalesLead(updated) : null;
+}
+
+export async function recordStoredReplyResponseFailed(params: {
+  id: string;
+  errorMessage: string;
+}): Promise<void> {
+  const { id, errorMessage } = params;
+  if (!ObjectId.isValid(id)) {
+    return;
+  }
+
+  const db = await getMongoDatabase();
+  const now = new Date().toISOString();
+  const collection = db.collection<Record<string, unknown>>(COLLECTION_NAME);
+  const existing = await collection.findOne({ _id: new ObjectId(id) });
+
+  if (!existing || !existing.replyAnalysis) {
+    return;
+  }
+
+  await collection.updateOne(
+    { _id: new ObjectId(id) },
+    {
+      $set: {
+        "replyAnalysis.draftStatus": "Failed" satisfies ReplyDraftStatus,
+        "replyAnalysis.responseError": errorMessage.trim().slice(0, 300),
         updatedAt: now,
       },
     }

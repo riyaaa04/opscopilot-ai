@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { FollowUpEmailPanel } from "@/components/sales/follow-up-email-panel";
+import { ReplyAnalysisPanel } from "@/components/sales/reply-analysis-panel";
 import { StatusBadge } from "@/components/ui/badge";
 import { FOLLOW_UP_TONE, LEAD_TEMPERATURE_TONE } from "@/lib/badge-styles";
 import { formatDateTime, formatLeadBudget } from "@/lib/formatters";
@@ -336,6 +337,15 @@ export function LeadDetailsDrawer({
               </p>
             </div>
           </div>
+
+          {/* Incoming Customer Reply Analysis & Manual Approval Draft */}
+          {lead.replyAnalysis ? (
+            <ReplyAnalysisPanel
+              key={`${lead.id}-${lead.replyAnalysis.analyzedAt}`}
+              lead={lead}
+              onLeadUpdated={onFollowUpUpdated}
+            />
+          ) : null}
 
           {/* Generated AI Reply & Follow-up Email Preview / Approval */}
           <FollowUpEmailPanel

@@ -20,6 +20,25 @@ export type LeadCurrency = "INR" | "USD";
 
 export type EmailSendStatus = "Not Sent" | "Sent" | "Failed";
 
+export type ReplyDraftStatus = "Pending Approval" | "Approved & Sent" | "Failed";
+
+export interface LeadReplyAnalysis {
+  intent: string;
+  sentiment: string;
+  buyingIntent: string;
+  intentExplanation: string;
+  recommendedAction: string;
+  responseSubject: string;
+  responseBody: string;
+  draftStatus: ReplyDraftStatus;
+  analyzedAt: string;
+  sourceMessageId?: string;
+  responseSentAt?: string;
+  responseGmailMessageId?: string;
+  responseGmailThreadId?: string;
+  responseError?: string;
+}
+
 export type ScoringCriterionKey =
   | "budgetFit"
   | "problemClarity"
@@ -65,6 +84,7 @@ export interface SalesLead {
   lastReplyMessageId?: string;
   lastReplySnippet?: string;
   lastReplyFrom?: string;
+  replyAnalysis?: LeadReplyAnalysis;
   source: string;
   dataSource?: LeadDataSource;
   lastUpdated: string;

@@ -441,7 +441,15 @@ export function SalesView({ sampleLeads }: SalesViewProps) {
                           <StatusBadge tone={followUpTone} dot>
                             {lead.followUpStatus}
                           </StatusBadge>
-                          {lead.emailStatus === "Sent" ? (
+                          {lead.replyAnalysis?.draftStatus === "Pending Approval" ? (
+                            <span className="text-[11px] font-medium text-amber-700">
+                              Draft Pending Approval
+                            </span>
+                          ) : lead.replyAnalysis?.draftStatus === "Approved & Sent" ? (
+                            <span className="text-[11px] font-medium text-emerald-700">
+                              Response Sent
+                            </span>
+                          ) : lead.emailStatus === "Sent" ? (
                             <span className="text-[11px] font-medium text-emerald-700">
                               Email Sent
                             </span>
