@@ -67,7 +67,7 @@ export function ReplyAnalysisPanel({
 
   const isLiveMongoLead =
     lead.dataSource === "live" && OBJECT_ID_PATTERN.test(lead.id);
-  const storedEmail = lead.email.trim();
+  const storedEmail = (lead.email ?? "").trim();
   const hasValidStoredEmail = EMAIL_PATTERN.test(storedEmail);
   const canSendResponse = isLiveMongoLead && hasValidStoredEmail;
   const isApprovedAndSent = analysis.draftStatus === "Approved & Sent";
@@ -183,9 +183,11 @@ export function ReplyAnalysisPanel({
           </p>
         </div>
 
-        <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-400">
-          Analyzed {formatDateTime(analysis.analyzedAt)}
-        </p>
+        {analysis.analyzedAt ? (
+          <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+            Analyzed {formatDateTime(analysis.analyzedAt)}
+          </p>
+        ) : null}
       </div>
 
       {/* Approved & Sent Confirmation Card */}

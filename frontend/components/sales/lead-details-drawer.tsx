@@ -9,6 +9,7 @@ import {
   Flame,
   Loader2,
   Mail,
+  MailCheck,
   Snowflake,
   Sparkles,
   Sun,
@@ -338,21 +339,71 @@ export function LeadDetailsDrawer({
             </div>
           </div>
 
-          {/* Incoming Customer Reply Analysis & Manual Approval Draft */}
-          {lead.replyAnalysis ? (
-            <ReplyAnalysisPanel
-              key={`${lead.id}-${lead.replyAnalysis.analyzedAt}`}
-              lead={lead}
-              onLeadUpdated={onFollowUpUpdated}
-            />
-          ) : null}
-
           {/* Generated AI Reply & Follow-up Email Preview / Approval */}
           <FollowUpEmailPanel
             key={lead.id}
             lead={lead}
             onLeadUpdated={onFollowUpUpdated}
           />
+
+          {/* Customer Reply Section */}
+          {lead.followUpStatus === "Replied" ||
+          lead.repliedAt ||
+          lead.lastReplyFrom ||
+          lead.lastReplySnippet ||
+          lead.replyAnalysis ? (
+            <div
+              role="status"
+              className="space-y-2.5 rounded-xl border border-purple-200 bg-purple-50/75 p-4 text-xs text-purple-950"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-purple-950">
+                  <MailCheck className="h-4 w-4 text-purple-600" aria-hidden="true" />
+                  Customer Reply
+                </span>
+                {lead.repliedAt ? (
+                  <span className="text-[11px] font-medium text-purple-800">
+                    Replied {formatDateTime(lead.repliedAt)}
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="space-y-1.5 text-[11px] text-purple-900">
+                {lead.lastReplyFrom ? (
+                  <p className="break-all">
+                    <span className="font-medium">From:</span> {lead.lastReplyFrom}
+                  </p>
+                ) : null}
+                {lead.lastReplyMessageId ? (
+                  <p className="break-all">
+                    <span className="font-medium">Reply Message ID:</span>{" "}
+                    <code className="rounded bg-purple-100/80 px-1 py-0.5 font-mono text-[10px]">
+                      {lead.lastReplyMessageId}
+                    </code>
+                  </p>
+                ) : null}
+                {lead.lastReplySnippet ? (
+                  <p className="whitespace-pre-line rounded-lg bg-white/90 p-2.5 text-xs leading-relaxed text-purple-950 ring-1 ring-purple-200/80">
+                    {lead.lastReplySnippet}
+                  </p>
+                ) : (
+                  <p className="text-purple-800">
+                    Customer reply received on Gmail thread
+                    {lead.gmailThreadId ? ` (${lead.gmailThreadId})` : ""}.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Incoming Customer Reply Analysis & Manual Approval Draft */}
+          {lead.replyAnalysis ? (
+            <ReplyAnalysisPanel
+              key={`${lead.id}-${lead.replyAnalysis.analyzedAt || "analysis"}`}
+              lead={lead}
+              onLeadUpdated={onFollowUpUpdated}
+            />
+          ) : null}
 
           {/* Follow-Up Management */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">

@@ -231,37 +231,6 @@ export function FollowUpEmailPanel({
         </div>
       ) : null}
 
-      {/* Customer Reply Detected Card */}
-      {lead.followUpStatus === "Replied" || lead.repliedAt ? (
-        <div
-          role="status"
-          className="rounded-lg border border-purple-200 bg-purple-50/80 px-3.5 py-2.5 text-xs text-purple-950"
-        >
-          <div className="flex items-center gap-2 font-semibold text-purple-900">
-            <MailCheck className="h-4 w-4 shrink-0 text-purple-600" aria-hidden="true" />
-            <span>Customer reply detected</span>
-          </div>
-          <div className="mt-1.5 space-y-1 text-[11px] text-purple-900">
-            {lead.repliedAt ? (
-              <p>
-                <span className="font-medium">Replied at:</span>{" "}
-                {formatDateTime(lead.repliedAt)}
-              </p>
-            ) : null}
-            {lead.lastReplyFrom ? (
-              <p className="break-all">
-                <span className="font-medium">From:</span> {lead.lastReplyFrom}
-              </p>
-            ) : null}
-            {lead.lastReplySnippet ? (
-              <p className="rounded bg-white/80 p-2 text-purple-950 ring-1 ring-purple-200/70">
-                {lead.lastReplySnippet}
-              </p>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
       {/* Failure Notice */}
       {sendError || (lead.emailStatus === "Failed" && lead.lastEmailError && !sendError) ? (
         <div
